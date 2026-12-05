@@ -56,6 +56,8 @@ npm run tauri build
 
 GitHub Actions（`.github/workflows/ci.yml`）在 Ubuntu 22.04、Windows 和 macOS 上跑测试，并打对应安装包。推到 `main` 或打开 pull request 时触发。签名和公证没有配，产物是未签名测试包。
 
+安装包不打 RPM：包名必须是 ASCII，而界面名称是「关机助手」。Linux 打 deb 和 AppImage。Windows 的 MSI 用简体中文语言包（代码页 936），否则 WiX 会拒绝中文产品名。
+
 ## 各系统权限
 
 关机命令：
