@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref } from "vue";
 import { save, open } from "@tauri-apps/plugin-dialog";
+import { Info } from "lucide-vue-next";
 import { api, readKey } from "../../shared/api";
 import { useAppStore } from "../../stores/app";
 import type { FieldSpec } from "../../shared/types";
@@ -10,15 +11,22 @@ const schema = ref<FieldSpec[]>([]);
 const group = ref("shutdown");
 const error = ref("");
 const supported = ref<string[]>([]);
-const info = ref("");
+const version = ref("");
+const dataDir = ref("");
+const wayland = ref(false);
+const infoOpen = ref(false);
+const copied = ref(false);
 const scroller = ref<HTMLElement | null>(null);
+const pathField = ref<HTMLInputElement | null>(null);
 let spyLocked = false;
 
 onMounted(async () => {
   schema.value = await api.schema();
   supported.value = await api.supported();
   const app = await api.info();
-  info.value = `版本 ${app.version} · 数据目录 ${app.data_dir}${app.wayland ? " · 当前是 Wayland，桌宠和全局快捷键可能受限" : ""}`;
+  version.value = app.version;
+  dataDir.value = app.data_dir;
+  wayland.value = app.wayland;
   await nextTick();
   onScroll();
 });
@@ -109,6 +117,33 @@ function scrollToGroup(id: string) {
   }, 450);
 }
 
+function showInfo() {
+  infoOpen.value = true;
+}
+
+function hideInfoSoon(ev: MouseEvent | FocusEvent) {
+  const wrap = ev.currentTarget as HTMLElement | null;
+  window.setTimeout(() => {
+    const active = document.activeElement;
+    if (!wrap) return;
+    if (wrap.matches(":hover") || (active && wrap.contains(active))) return;
+    infoOpen.value = false;
+    copied.value = false;
+  }, 140);
+}
+
+async function copyPath() {
+  if (!dataDir.value) return;
+  try {
+    await navigator.clipboard.writeText(dataDir.value);
+  } catch {
+    pathField.value?.focus();
+    pathField.value?.select();
+    document.execCommand("copy");
+  }
+  copied.value = true;
+}
+
 function onScroll() {
   const root = scroller.value;
   if (!root || spyLocked || !groups.value.length) return;
@@ -129,8 +164,32 @@ function onScroll() {
 <template>
   <section class="settings">
     <header>
-      <h1>设置</h1>
-      <p class="muted">{{ info }} 修改会立刻保存。</p>
+      <h1>
+        设置
+        <span class="info-wrap" @mouseenter="showInfo" @mouseleave="hideInfoSoon" @focusin="showInfo" @focusout="hideInfoSoon">
+          <button
+            type="button"
+            class="info-btn"
+            aria-label="版本与数据目录"
+            :aria-expanded="infoOpen"
+            aria-controls="settings-info"
+            @keydown.esc.prevent="infoOpen = false"
+          >
+            <Info :size="14" />
+          </button>
+          <div v-if="infoOpen" id="settings-info" class="info-pop" role="dialog" aria-label="版本与数据目录" @keydown.esc.prevent="infoOpen = false">
+            <p><span>版本</span> {{ version || "—" }}</p>
+            <p>修改会立刻保存。</p>
+            <p v-if="wayland">当前是 Wayland，桌宠和全局快捷键可能受限。</p>
+            <p class="path-label">数据目录</p>
+            <div class="path-row">
+              <input ref="pathField" readonly :value="dataDir" aria-label="数据目录路径" @focus="pathField?.select()" />
+              <button type="button" @click="copyPath">{{ copied ? "已复制" : "复制" }}</button>
+              <button type="button" @click="api.openData()">打开</button>
+            </div>
+          </div>
+        </span>
+      </h1>
       <p v-if="error" class="err">{{ error }}</p>
     </header>
     <div class="body">
@@ -188,7 +247,53 @@ function onScroll() {
   box-sizing: border-box;
 }
 header { flex: none; }
-h1 { margin: 0 0 6px; }
+h1 { margin: 0 0 10px; display: flex; align-items: center; gap: 8px; }
+.info-wrap { position: relative; display: inline-flex; font-weight: 400; }
+.info-wrap::after { content: ""; position: absolute; left: 0; top: 100%; width: 220px; height: 12px; }
+.info-btn {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: white;
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.info-btn:hover, .info-btn:focus-visible { color: var(--primary); border-color: var(--primary); outline: 2px solid #eef0ff; }
+.info-pop {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 20;
+  width: 340px;
+  max-width: min(340px, 68vw);
+  padding: 12px 14px;
+  background: white;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--text);
+}
+.info-pop p { margin: 0 0 6px; }
+.info-pop span, .path-label { color: var(--muted); margin-right: 6px; }
+.path-label { display: block; margin: 8px 0 4px; }
+.path-row { display: flex; gap: 6px; align-items: center; }
+.path-row input {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 8px;
+  font-size: 12px;
+  background: var(--bg);
+  user-select: text;
+}
+.path-row button { border: 1px solid var(--border); background: white; border-radius: 8px; padding: 6px 8px; cursor: pointer; white-space: nowrap; }
 h2 { margin: 0 0 4px; font-size: 18px; }
 .muted, small { color: var(--muted); }
 .muted { margin: 0 0 8px; }
