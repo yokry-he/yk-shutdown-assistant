@@ -35,12 +35,7 @@ pub fn set_autostart(app: &AppHandle, enabled: bool) {
 pub fn register_shortcuts(app: &AppHandle, config: &AppConfig) {
     use tauri_plugin_global_shortcut::GlobalShortcutExt;
     let gs = app.global_shortcut();
-    for key in [&config.general.hotkey_cancel, &config.general.hotkey_main, &config.general.hotkey_countdown] {
-        if !key.is_empty() {
-            let _ = gs.unregister(key.as_str());
-        }
-    }
-    // 先清掉我们关心的三个。unregister 对未注册的键会失败，忽略即可。
+    let _ = gs.unregister_all();
     if let Err(err) = register_one(app, &config.general.hotkey_cancel, "cancel") {
         log::info!("取消快捷键未注册：{err}");
     }
@@ -49,6 +44,9 @@ pub fn register_shortcuts(app: &AppHandle, config: &AppConfig) {
     }
     if let Err(err) = register_one(app, &config.general.hotkey_countdown, "countdown") {
         log::info!("倒计时快捷键未注册：{err}");
+    }
+    if let Err(err) = register_one(app, &config.todo_overlay.hotkey, "overlay") {
+        log::info!("待办浮层快捷键未注册：{err}");
     }
 }
 
@@ -77,6 +75,12 @@ fn register_one(app: &AppHandle, accel: &str, action: &'static str) -> Result<()
                     tauri::async_runtime::spawn(async move {
                         let minutes = app.state::<AppState>().config.read().map(|c| c.countdown.default_minutes).unwrap_or(60);
                         let _ = crate::commands::begin_countdown(&app, minutes, None).await;
+                    });
+                }
+                "overlay" => {
+                    let app = app_handle.clone();
+                    tauri::async_runtime::spawn(async move {
+                        let _ = crate::commands::toggle_overlay(&app).await;
                     });
                 }
                 _ => {}
@@ -180,6 +184,104 @@ pub fn sync_pet(app: &AppHandle, config: &AppConfig) {
         let _ = win.set_always_on_top(config.pet.always_on_top);
     }
     let _ = PageLoadEvent::Finished;
+}
+
+pub fn sync_overlay(app: &AppHandle, config: &AppConfig) {
+    let Some(win) = app.get_webview_window("overlay").or_else(|| create_overlay(app, config)) else {
+        return;
+    };
+    if !config.todo_overlay.enabled {
+        let _ = win.hide();
+        return;
+    }
+    let _ = win.show();
+    let _ = win.set_always_on_top(true);
+    let _ = win.set_visible_on_all_workspaces(true);
+    let _ = win.set_focusable(false);
+    let _ = win.set_ignore_cursor_events(config.todo_overlay.locked);
+    let _ = win.set_size(tauri::LogicalSize::new(
+        config.todo_overlay.width as f64,
+        config.todo_overlay.height as f64,
+    ));
+    if let Some(pos) = &config.todo_overlay.position {
+        let _ = win.set_position(tauri::PhysicalPosition::new(pos.x, pos.y));
+    }
+    raise_overlay_level(&win);
+}
+
+fn create_overlay(app: &AppHandle, config: &AppConfig) -> Option<tauri::WebviewWindow> {
+    let win = WebviewWindowBuilder::new(app, "overlay", WebviewUrl::App("overlay.html".into()))
+        .title("今日待办")
+        .inner_size(config.todo_overlay.width as f64, config.todo_overlay.height as f64)
+        .min_inner_size(220.0, 160.0)
+        .decorations(false)
+        .transparent(true)
+        .always_on_top(true)
+        .visible_on_all_workspaces(true)
+        .skip_taskbar(true)
+        .focused(false)
+        .focusable(false)
+        .shadow(false)
+        .resizable(true)
+        .visible(config.todo_overlay.enabled)
+        .build()
+        .map_err(|err| {
+            log::warn!("待办浮层窗口创建失败：{err}");
+            err
+        })
+        .ok()?;
+    if let Some(pos) = &config.todo_overlay.position {
+        let _ = win.set_position(tauri::PhysicalPosition::new(pos.x, pos.y));
+    } else {
+        place_corner(&win, "top_left");
+    }
+    let _ = win.set_focusable(false);
+    let _ = win.set_ignore_cursor_events(config.todo_overlay.locked);
+    apply_overlay_effects(&win);
+    raise_overlay_level(&win);
+    Some(win)
+}
+
+fn apply_overlay_effects(win: &tauri::WebviewWindow) {
+    use tauri::window::{Effect, EffectState, EffectsBuilder};
+    let effect = if cfg!(target_os = "windows") {
+        Effect::Acrylic
+    } else {
+        Effect::HudWindow
+    };
+    let _ = win.set_effects(
+        EffectsBuilder::new()
+            .effect(effect)
+            .state(EffectState::Active)
+            .radius(16.0)
+            .build(),
+    );
+}
+
+fn raise_overlay_level(win: &tauri::WebviewWindow) {
+    let _ = win.set_always_on_top(true);
+    let _ = win.set_visible_on_all_workspaces(true);
+    #[cfg(target_os = "macos")]
+    macos_overlay_level(win);
+}
+
+#[cfg(target_os = "macos")]
+fn macos_overlay_level(win: &tauri::WebviewWindow) {
+    let Ok(ptr) = win.ns_window() else {
+        return;
+    };
+    if ptr.is_null() {
+        return;
+    }
+    unsafe {
+        let ns = &*(ptr as *mut objc2::runtime::AnyObject);
+        // NSStatusWindowLevel，盖过普通窗口，并尽量留在全屏空间之上。
+        let _: () = objc2::msg_send![ns, setLevel: 25isize];
+        let _: () = objc2::msg_send![ns, setHidesOnDeactivate: false];
+        let current: usize = objc2::msg_send![ns, collectionBehavior];
+        let behavior = current | (1 | (1 << 4) | (1 << 6) | (1 << 8));
+        let _: () = objc2::msg_send![ns, setCollectionBehavior: behavior];
+    }
 }
 
 pub fn start_cursor_poll(app: AppHandle) {

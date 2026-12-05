@@ -71,6 +71,11 @@ pub fn run() {
             commands::preview_week,
             commands::pet_set_enabled,
             commands::pet_set_ignore_cursor,
+            commands::overlay_todos,
+            commands::overlay_appearance,
+            commands::overlay_set_enabled,
+            commands::overlay_save_bounds,
+            commands::show_todos,
             commands::pet_save_position,
             commands::test_power_action,
             commands::supported_actions,
@@ -147,6 +152,8 @@ async fn bootstrap(app: tauri::AppHandle) -> Result<(), String> {
     if std::env::var("SA_DEMO").ok().as_deref() == Some("1") {
         engine::seed_demo(&app).await;
     }
+    let overlay_cfg = app.state::<engine::AppState>().config.read().map(|c| c.clone()).unwrap_or(cfg);
+    winmgr::sync_overlay(&app, &overlay_cfg);
     engine::spawn(app).await;
     Ok(())
 }

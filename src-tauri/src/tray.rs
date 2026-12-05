@@ -65,6 +65,12 @@ fn handle_menu(app: &AppHandle, id: &str) {
                 let _ = crate::engine::snooze_current(&app, None).await;
             });
         }
+        "overlay" => {
+            let app = app.clone();
+            tauri::async_runtime::spawn(async move {
+                let _ = crate::commands::toggle_overlay(&app).await;
+            });
+        }
         "pet" => {
             let app = app.clone();
             tauri::async_runtime::spawn(async move {
@@ -130,11 +136,24 @@ fn build_menu(app: &AppHandle, plan: Option<&LivePlan>, quick: &[i64]) -> Result
     let submenu = Submenu::with_items(app, "开始倒计时", true, &refs).map_err(|e| e.to_string())?;
     let cancel = MenuItem::with_id(app, "cancel", "取消本次关机", plan.is_some(), None::<&str>).map_err(|e| e.to_string())?;
     let snooze = MenuItem::with_id(app, "snooze", "延后 10 分钟", plan.is_some(), None::<&str>).map_err(|e| e.to_string())?;
-    let pet_on = app.state::<AppState>().config.read().map(|c| c.pet.enabled).unwrap_or(true);
+    let (pet_on, overlay_on) = app
+        .state::<AppState>()
+        .config
+        .read()
+        .map(|c| (c.pet.enabled, c.todo_overlay.enabled))
+        .unwrap_or((true, true));
     let pet = MenuItem::with_id(
         app,
         "pet",
         if pet_on { "桌宠：已开启" } else { "桌宠：已关闭" },
+        true,
+        None::<&str>,
+    )
+    .map_err(|e| e.to_string())?;
+    let overlay = MenuItem::with_id(
+        app,
+        "overlay",
+        if overlay_on { "待办浮层：已开启" } else { "待办浮层：已关闭" },
         true,
         None::<&str>,
     )
@@ -147,7 +166,7 @@ fn build_menu(app: &AppHandle, plan: Option<&LivePlan>, quick: &[i64]) -> Result
     let sep3 = PredefinedMenuItem::separator(app).map_err(|e| e.to_string())?;
     Menu::with_items(
         app,
-        &[&status, &sep, &submenu, &cancel, &snooze, &sep2, &pet, &open, &settings, &sep3, &quit],
+        &[&status, &sep, &submenu, &cancel, &snooze, &sep2, &overlay, &pet, &open, &settings, &sep3, &quit],
     )
     .map_err(|e| e.to_string())
 }

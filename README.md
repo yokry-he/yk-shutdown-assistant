@@ -72,6 +72,12 @@ GitHub Actions（`.github/workflows/ci.yml`）在 Ubuntu 22.04、Windows 和 mac
 - **Linux**：本机图形会话里 polkit 通常直接放行 `systemctl poweroff`。SSH 或没有 seat 的会话可能会要密码。托盘需要 `libayatana-appindicator`；GNOME 还要 AppIndicator 扩展，否则托盘看不见。
 - **Windows**：普通用户就能关机。不签名的安装包会触发 SmartScreen。
 
+## 待办浮层
+
+开启后，主屏左上角有一张半透明的「今日待办」卡片，始终在其他窗口上面，不抢焦点，也不进任务栏。勾选可以完成待办，「打开待办」回到主窗口。设置里的「待办浮层」可以调不透明度、字号、最多条数、是否带上今天已完成的，以及锁定位置。锁定后点击会穿透。托盘菜单和默认快捷键 `CommandOrControl+Alt+T` 都能开关它。
+
+桌宠默认在右下角，浮层默认在左上角，一开始不会叠在一起。macOS 上会尽量出现在所有桌面和全屏应用之上（`visible_on_all_workspaces`，窗口层级接近状态栏，并带上 FullScreenAuxiliary）。毛玻璃在 macOS / Windows 上走系统效果，Linux 上是半透明加背景模糊。
+
 ## 桌宠和 Wayland
 
 桌宠是透明、无边框、置顶、不出现在任务栏上的窗口。点击穿透靠 Rust 轮询鼠标位置，再调用 `setIgnoreCursorEvents`。拖动、环形菜单和带按钮的气泡出现时会暂时关掉穿透。

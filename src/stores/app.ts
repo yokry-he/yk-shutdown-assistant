@@ -44,6 +44,7 @@ export const useAppStore = defineStore("app", {
       });
       await listen("app://navigate", (e) => {
         if (e.payload === "settings") location.hash = "#/settings";
+        if (e.payload === "todos") location.hash = "#/todos";
       });
       await listen("app://focus-main", () => this.refresh());
     },

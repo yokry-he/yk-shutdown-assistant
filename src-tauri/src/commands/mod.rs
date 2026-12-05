@@ -4,7 +4,7 @@ use crate::domain::{parse_date, DayType, PowerAction};
 use crate::engine::{self, AppState, LivePlan};
 use crate::power::{self, HostOs};
 use crate::scheduler::{self, SchedParams};
-use crate::todo;
+use crate::todo::{self, select_overlay_todos, OverlayTodo};
 use chrono::{Local, NaiveDate};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
@@ -427,11 +427,15 @@ fn apply_side_effects(app: &AppHandle, config: &AppConfig, changed: &Map<String,
     if changed.keys().any(|k| k.starts_with("general.autostart") || k == "general.autostart") || changed.contains_key("general.autostart") {
         crate::winmgr::set_autostart(app, config.general.autostart);
     }
-    if changed.keys().any(|k| k.starts_with("general.hotkey")) {
+    if changed.keys().any(|k| k.starts_with("general.hotkey") || k == "todo_overlay.hotkey") {
         crate::winmgr::register_shortcuts(app, config);
     }
     if changed.contains_key("pet.enabled") || changed.keys().any(|k| k.starts_with("pet.")) {
         crate::winmgr::sync_pet(app, config);
+    }
+    if changed.keys().any(|k| k.starts_with("todo_overlay.")) {
+        crate::winmgr::sync_overlay(app, config);
+        crate::tray::refresh(app);
     }
 }
 
@@ -446,6 +450,7 @@ pub async fn reset_config(app: AppHandle, state: State<'_, AppState>, group: Str
     crate::winmgr::set_autostart(&app, current.general.autostart);
     crate::winmgr::register_shortcuts(&app, &current);
     crate::winmgr::sync_pet(&app, &current);
+    crate::winmgr::sync_overlay(&app, &current);
     let _ = app.emit("config://changed", json!({ "group": group }));
     touch(&app);
     Ok(current)
@@ -604,6 +609,108 @@ pub async fn pet_set_enabled(app: AppHandle, state: State<'_, AppState>, enabled
     crate::winmgr::sync_pet(&app, &config);
     let _ = app.emit("config://changed", json!({ "keys": ["pet.enabled"] }));
     Ok(())
+}
+
+#[tauri::command]
+pub async fn overlay_todos(state: State<'_, AppState>) -> Result<Vec<OverlayTodo>, String> {
+    let config = cfg(&state);
+    let rows = db::list_todos(&state.db).await.map_err(|e| e.to_string())?;
+    let today = chrono::Local::now().date_naive();
+    let inputs: Vec<_> = rows
+        .into_iter()
+        .map(|todo| OverlayTodo {
+            id: todo.id,
+            title: todo.title,
+            due_ms: todo.due_at,
+            status: todo.status,
+            completed_ms: todo.completed_at,
+        })
+        .collect();
+    Ok(select_overlay_todos(
+        &inputs,
+        today,
+        config.todo_overlay.show_completed,
+        config.todo_overlay.max_items.max(0) as usize,
+        |ms| db::ms_to_local(ms).date(),
+    ))
+}
+
+#[derive(Serialize)]
+pub struct OverlayAppearance {
+    pub enabled: bool,
+    pub opacity: i64,
+    pub font_size: i64,
+    pub locked: bool,
+    pub show_completed: bool,
+    pub max_items: i64,
+}
+
+#[tauri::command]
+pub fn overlay_appearance(state: State<'_, AppState>) -> OverlayAppearance {
+    let config = cfg(&state);
+    OverlayAppearance {
+        enabled: config.todo_overlay.enabled,
+        opacity: config.todo_overlay.opacity,
+        font_size: config.todo_overlay.font_size,
+        locked: config.todo_overlay.locked,
+        show_completed: config.todo_overlay.show_completed,
+        max_items: config.todo_overlay.max_items,
+    }
+}
+
+pub async fn toggle_overlay(app: &AppHandle) -> Result<bool, String> {
+    let state = app.state::<AppState>();
+    let mut config = cfg(&state);
+    config.todo_overlay.enabled = !config.todo_overlay.enabled;
+    let enabled = config.todo_overlay.enabled;
+    db::save_settings(&state.db, &config).await.map_err(|e| e.to_string())?;
+    *state.config.write().map_err(|e| e.to_string())? = config.clone();
+    crate::winmgr::sync_overlay(app, &config);
+    crate::tray::refresh(app);
+    let _ = app.emit("config://changed", json!({ "keys": ["todo_overlay.enabled"] }));
+    Ok(enabled)
+}
+
+#[tauri::command]
+pub async fn overlay_set_enabled(app: AppHandle, enabled: bool) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    let mut config = cfg(&state);
+    config.todo_overlay.enabled = enabled;
+    db::save_settings(&state.db, &config).await.map_err(|e| e.to_string())?;
+    *state.config.write().map_err(|e| e.to_string())? = config.clone();
+    crate::winmgr::sync_overlay(&app, &config);
+    crate::tray::refresh(&app);
+    let _ = app.emit("config://changed", json!({ "keys": ["todo_overlay.enabled"] }));
+    Ok(())
+}
+
+#[derive(Deserialize)]
+pub struct OverlayBounds {
+    pub x: i32,
+    pub y: i32,
+    pub width: i64,
+    pub height: i64,
+}
+
+#[tauri::command]
+pub async fn overlay_save_bounds(state: State<'_, AppState>, bounds: OverlayBounds) -> Result<(), String> {
+    let mut config = cfg(&state);
+    config.todo_overlay.position = Some(config::PetPos {
+        x: bounds.x,
+        y: bounds.y,
+        monitor: None,
+    });
+    config.todo_overlay.width = bounds.width.clamp(220, 800);
+    config.todo_overlay.height = bounds.height.clamp(160, 900);
+    db::save_settings(&state.db, &config).await.map_err(|e| e.to_string())?;
+    *state.config.write().map_err(|e| e.to_string())? = config;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn show_todos(app: AppHandle) {
+    crate::winmgr::show_main(&app);
+    let _ = app.emit("app://navigate", "todos");
 }
 
 #[tauri::command]

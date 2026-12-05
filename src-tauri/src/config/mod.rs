@@ -126,6 +126,20 @@ pub struct PetCfg {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TodoOverlayCfg {
+    pub enabled: bool,
+    pub opacity: i64,
+    pub show_completed: bool,
+    pub max_items: i64,
+    pub font_size: i64,
+    pub locked: bool,
+    pub hotkey: String,
+    pub position: Option<PetPos>,
+    pub width: i64,
+    pub height: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct GeneralCfg {
     pub language: String,
     pub theme: String,
@@ -162,6 +176,7 @@ pub struct AppConfig {
     pub countdown: CountdownCfg,
     pub todo: TodoCfg,
     pub pet: PetCfg,
+    pub todo_overlay: TodoOverlayCfg,
     pub general: GeneralCfg,
     pub data: DataCfg,
 }
@@ -273,6 +288,16 @@ fn specs() -> Vec<FieldSpec> {
         f("todo.missed_on_start", "todo", "错过的待办", "启动时汇总为一条，或忽略", "enum", None, None, None, None, &["digest", "ignore"]),
         f("todo.keep_done_days", "todo", "已完成保留天数", "0 表示永久保留", "int", Some(0.0), Some(365.0), None, None, &[]),
         f("todo.default_sort", "todo", "默认排序", "截止时间、创建时间或手动", "enum", None, None, None, None, &["due", "created", "manual"]),
+        f("todo_overlay.enabled", "todo_overlay", "显示待办浮层", "开关桌面上的今日待办卡片，立即显示或隐藏", "bool", None, None, None, None, &[]),
+        f("todo_overlay.opacity", "todo_overlay", "不透明度", "卡片的不透明度百分比", "int", Some(20.0), Some(100.0), None, None, &[]),
+        f("todo_overlay.show_completed", "todo_overlay", "显示今天已完成", "除了未完成，也列出今天完成的待办", "bool", None, None, None, None, &[]),
+        f("todo_overlay.max_items", "todo_overlay", "最多条数", "卡片里最多显示几条", "int", Some(1.0), Some(20.0), None, None, &[]),
+        f("todo_overlay.font_size", "todo_overlay", "字号", "卡片正文字号", "int", Some(12.0), Some(28.0), None, None, &[]),
+        f("todo_overlay.locked", "todo_overlay", "锁定位置", "锁定后不能拖动，点击会穿透到后面的窗口", "bool", None, None, None, None, &[]),
+        f("todo_overlay.hotkey", "todo_overlay", "显示快捷键", "全局开关待办浮层，空则禁用", "string", None, None, None, None, &[]),
+        f("todo_overlay.position", "todo_overlay", "位置", "空表示主屏左上角，避免和右下角的桌宠重叠", "position", None, None, None, None, &[]),
+        f("todo_overlay.width", "todo_overlay", "宽度", "卡片宽度（逻辑像素）", "int", Some(220.0), Some(800.0), None, None, &[]),
+        f("todo_overlay.height", "todo_overlay", "高度", "卡片高度（逻辑像素）", "int", Some(160.0), Some(900.0), None, None, &[]),
         f("pet.enabled", "pet", "启用桌宠", "总开关；无法合成窗口时会自动关闭", "bool", None, None, None, None, &[]),
         f("pet.skin", "pet", "皮肤", "已安装皮肤包的 id", "string", None, None, None, None, &[]),
         f("pet.scale", "pet", "大小", "0.5–2.0，步长 0.1", "float", Some(0.5), Some(2.0), None, None, &[]),
@@ -326,6 +351,7 @@ pub fn group_label(group: &str) -> &'static str {
         "countdown" => "倒计时",
         "todo" => "待办",
         "pet" => "桌宠",
+        "todo_overlay" => "待办浮层",
         "general" => "通用",
         "data" => "数据",
         _ => "其他",
@@ -449,6 +475,23 @@ impl Default for PetCfg {
     }
 }
 
+impl Default for TodoOverlayCfg {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            opacity: 82,
+            show_completed: false,
+            max_items: 8,
+            font_size: 14,
+            locked: false,
+            hotkey: "CommandOrControl+Alt+T".into(),
+            position: None,
+            width: 320,
+            height: 300,
+        }
+    }
+}
+
 impl Default for GeneralCfg {
     fn default() -> Self {
         Self {
@@ -498,6 +541,7 @@ pub fn default_config(dev: bool) -> AppConfig {
         countdown: CountdownCfg::default(),
         todo: TodoCfg::default(),
         pet: PetCfg::default(),
+        todo_overlay: TodoOverlayCfg::default(),
         general: GeneralCfg::default(),
         data: DataCfg::default(),
     };
@@ -684,7 +728,7 @@ pub fn validate_value(spec: &FieldSpec, v: &Value) -> Result<(), String> {
                         bad("留空，或使用 http(s):// / socks5://".into())
                     }
                 }
-                "general.hotkey_cancel" | "general.hotkey_main" | "general.hotkey_countdown" => {
+                "general.hotkey_cancel" | "general.hotkey_main" | "general.hotkey_countdown" | "todo_overlay.hotkey" => {
                     if s.is_empty() || s.contains('+') {
                         Ok(())
                     } else {
@@ -775,6 +819,7 @@ pub fn reset_group(cfg: &mut AppConfig, group: &str, dev: bool) {
         "countdown" => cfg.countdown = defaults.countdown,
         "todo" => cfg.todo = defaults.todo,
         "pet" => cfg.pet = defaults.pet,
+        "todo_overlay" => cfg.todo_overlay = defaults.todo_overlay,
         "general" => cfg.general = defaults.general,
         "data" => cfg.data = defaults.data,
         "all" => *cfg = defaults,
@@ -892,6 +937,16 @@ mod tests {
         "pet.sleepy_start_min",
         "pet.fps",
         "pet.drop_text_to_todo",
+        "todo_overlay.enabled",
+        "todo_overlay.opacity",
+        "todo_overlay.show_completed",
+        "todo_overlay.max_items",
+        "todo_overlay.font_size",
+        "todo_overlay.locked",
+        "todo_overlay.hotkey",
+        "todo_overlay.position",
+        "todo_overlay.width",
+        "todo_overlay.height",
         "general.language",
         "general.theme",
         "general.accent_color",

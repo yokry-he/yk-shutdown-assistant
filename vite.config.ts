@@ -21,6 +21,7 @@ export default defineConfig({
         main: resolve(__dirname, "index.html"),
         pet: resolve(__dirname, "pet.html"),
         warning: resolve(__dirname, "warning.html"),
+        overlay: resolve(__dirname, "overlay.html"),
       },
     },
   },
