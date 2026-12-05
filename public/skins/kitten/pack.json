@@ -1,0 +1,18 @@
+{
+  "id": "kitten",
+  "name": "晚晚",
+  "version": "0.1.0",
+  "type": "sprite",
+  "frame": { "w": 192, "h": 192, "scale": 1 },
+  "anchor": { "x": 96, "y": 180 },
+  "hit": { "alpha_threshold": 16 },
+  "states": {
+    "idle": { "file": "idle.png", "frames": 6, "fps": 6, "loop": true },
+    "walk": { "file": "walk.png", "frames": 6, "fps": 8, "loop": true },
+    "sleepy": { "file": "sleepy.png", "frames": 6, "fps": 4, "loop": true },
+    "wave": { "file": "wave.png", "frames": 6, "fps": 8, "loop": false },
+    "sign": { "file": "sign.png", "frames": 4, "fps": 6, "loop": true },
+    "drag": { "file": "drag.png", "frames": 4, "fps": 8, "loop": true }
+  },
+  "lines": { "zh-CN": "lines.zh-CN.json" }
+}

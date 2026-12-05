@@ -1,0 +1,32 @@
+:root {
+  --bg: #f7f8fc;
+  --surface: #ffffff;
+  --border: #e3e6f2;
+  --text: #1d2033;
+  --muted: #6b7090;
+  --primary: #4f5bd5;
+  --primary-2: #7c86ff;
+  --moon: #ffd77a;
+  --pet: #ffb067;
+  --ok: #30a46c;
+  --warn: #f5a524;
+  --danger: #e5484d;
+  --shadow: 0 12px 40px rgba(79, 91, 213, 0.12);
+  font-family: "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei UI", -apple-system, sans-serif;
+  color: var(--text);
+  background: var(--bg);
+}
+
+* { box-sizing: border-box; }
+html, body, #app { margin: 0; height: 100%; }
+body { background: var(--bg); }
+button, input, select { font-family: inherit; }
+
+.mono {
+  font-family: "Sarasa Mono SC", "Noto Sans Mono CJK SC", ui-monospace, "SFMono-Regular", monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.pet-root, .pet-root body, .warn-root, .warn-root body {
+  background: transparent;
+}
