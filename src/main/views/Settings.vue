@@ -4,7 +4,8 @@ import { save, open } from "@tauri-apps/plugin-dialog";
 import { Info } from "lucide-vue-next";
 import { api, readKey } from "../../shared/api";
 import { useAppStore } from "../../stores/app";
-import type { FieldSpec } from "../../shared/types";
+import type { AppConfig, FieldSpec } from "../../shared/types";
+import { BUILTIN_SKINS, WARNING_SOUNDS } from "../../shared/skins";
 
 const store = useAppStore();
 const schema = ref<FieldSpec[]>([]);
@@ -18,18 +19,64 @@ const infoOpen = ref(false);
 const copied = ref(false);
 const scroller = ref<HTMLElement | null>(null);
 const pathField = ref<HTMLInputElement | null>(null);
+const fullscreenOk = ref(true);
 let spyLocked = false;
 
 onMounted(async () => {
-  schema.value = await api.schema();
-  supported.value = await api.supported();
-  const app = await api.info();
-  version.value = app.version;
-  dataDir.value = app.data_dir;
-  wayland.value = app.wayland;
-  await nextTick();
-  onScroll();
+  try {
+    schema.value = await api.schema();
+    supported.value = await api.supported();
+    const app = await api.info();
+    version.value = app.version;
+    dataDir.value = app.data_dir;
+    wayland.value = app.wayland;
+    fullscreenOk.value = app.fullscreen_supported !== false;
+    await nextTick();
+    onScroll();
+  } catch {
+    schema.value = previewSchema();
+    fullscreenOk.value = true;
+    version.value = "预览";
+    if (!store.config) store.config = previewConfig();
+    await nextTick();
+    group.value = "pet";
+    if (scroller.value) scroller.value.scrollTop = sectionTop("pet");
+  }
 });
+
+function previewSchema(): FieldSpec[] {
+  const row = (group: string, group_label: string, key: string, label: string, help: string, kind: string, options: string[] = []): FieldSpec => ({
+    group, group_label, key, label, help, kind, options,
+  });
+  return [
+    row("shutdown", "关机行为", "shutdown.dry_run", "演习模式", "走完整流程，但不执行电源命令", "bool"),
+    row("warning", "提醒样式", "warning.sound_enabled", "提醒声音", "播放提醒音效", "bool"),
+    row("warning", "提醒样式", "warning.sound_id", "音效", "chime 轻柔提示，warn-1min 最后一分钟", "string"),
+    row("warning", "提醒样式", "warning.sound_volume", "提醒音量", "0–100", "int"),
+    row("daily", "每日定时", "daily.workday_time", "工作日时间", "工作日关机时间", "time"),
+    row("countdown", "倒计时", "countdown.default_minutes", "默认自定义时长", "自定义输入框的默认分钟数", "int"),
+    row("todo", "待办", "todo.list_in_warning", "关机提醒中列出", "关机提醒里显示未完成待办", "bool"),
+    row("pet", "桌宠", "pet.enabled", "启用桌宠", "总开关", "bool"),
+    row("pet", "桌宠", "pet.skin", "角色", "晚晚、小狐狸、小企鹅或困困云", "string"),
+    row("pet", "桌宠", "pet.scale", "大小", "0.5–2.0", "float"),
+    row("pet", "桌宠", "pet.sound_enabled", "宠物音效", "点击、落地等音效", "bool"),
+    row("pet", "桌宠", "pet.hide_on_fullscreen", "全屏时隐藏", "检测到全屏应用时藏起来", "bool"),
+    row("general", "通用", "general.theme", "主题", "浅色、深色或跟随系统", "enum", ["system", "light", "dark"]),
+    row("data", "数据", "data.history_keep_days", "历史保留天数", "关机记录保留多久", "int"),
+  ];
+}
+function previewConfig(): AppConfig {
+  return {
+    shutdown: { dry_run: true },
+    warning: { sound_enabled: true, sound_id: "chime", sound_volume: 60 },
+    daily: { workday_time: "23:00" },
+    countdown: { default_minutes: 60 },
+    todo: { list_in_warning: true },
+    pet: { enabled: true, skin: "kitten", scale: 1, sound_enabled: true, hide_on_fullscreen: true },
+    general: { theme: "system", onboarding_done: true },
+    data: { history_keep_days: 90 },
+  };
+}
 
 const groups = computed(() => {
   const seen: Array<{ id: string; label: string }> = [];
@@ -203,13 +250,24 @@ function onScroll() {
             <div>
               <strong>{{ field.label }}</strong>
               <small>{{ field.help }}</small>
+              <small v-if="field.key === 'pet.hide_on_fullscreen' && !fullscreenOk">当前会话检测不到全屏（例如纯 Wayland），这项先不起作用。</small>
               <small class="key">{{ field.key }}</small>
             </div>
             <div class="ctrl">
-              <input v-if="field.kind === 'bool'" type="checkbox" :checked="valueOf(field) === true" @change="commit(field.key, ($event.target as HTMLInputElement).checked)" />
+              <input v-if="field.kind === 'bool'" type="checkbox" :checked="valueOf(field) === true" :disabled="field.key === 'pet.hide_on_fullscreen' && !fullscreenOk" @change="commit(field.key, ($event.target as HTMLInputElement).checked)" />
               <input v-else-if="field.kind === 'int' || field.kind === 'float'" :value="valueOf(field) as number" type="number" :min="field.min ?? undefined" :max="field.max ?? undefined" :step="field.kind === 'float' ? 0.1 : 1" @change="commit(field.key, Number(($event.target as HTMLInputElement).value))" />
               <input v-else-if="field.kind === 'time'" type="time" :value="String(valueOf(field) ?? '')" @change="commit(field.key, ($event.target as HTMLInputElement).value)" />
               <input v-else-if="field.kind === 'color'" type="color" :value="String(valueOf(field) ?? '#4F5BD5')" @change="commit(field.key, ($event.target as HTMLInputElement).value)" />
+              <div v-else-if="field.key === 'pet.skin'" class="skins">
+                <button v-for="skin in BUILTIN_SKINS" :key="skin.id" type="button" :class="{ on: valueOf(field) === skin.id }" @click="commit(field.key, skin.id)">
+                  <img :src="`/skins/${skin.id}/preview.png`" :alt="skin.name" />
+                  <span>{{ skin.name }}</span>
+                </button>
+              </div>
+              <select v-else-if="field.key === 'warning.sound_id'" :value="String(valueOf(field) ?? 'chime')" @change="commit(field.key, ($event.target as HTMLSelectElement).value)">
+                <option v-for="sound in WARNING_SOUNDS" :key="sound.id" :value="sound.id">{{ sound.label }}</option>
+                <option v-if="!WARNING_SOUNDS.some((sound) => sound.id === valueOf(field))" :value="String(valueOf(field) ?? '')">{{ valueOf(field) }}</option>
+              </select>
               <input v-else-if="field.kind === 'string'" :value="String(valueOf(field) ?? '')" @change="commit(field.key, ($event.target as HTMLInputElement).value)" />
               <select v-else-if="field.kind === 'enum'" :value="String(valueOf(field) ?? '')" @change="commit(field.key, ($event.target as HTMLSelectElement).value)">
                 <option v-for="option in field.options" :key="option" :value="option" :disabled="hiddenAction(option)">{{ optionLabel(option) }}</option>
@@ -334,6 +392,10 @@ article strong, article small { display: block; }
 .err { color: var(--danger); margin: 0 0 8px; }
 .ops { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 .ops button { border: 1px solid var(--border); background: white; }
+.ctrl .skins { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.ctrl .skins button { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 72px; text-align: center; border: 1px solid var(--border); background: white; border-radius: 12px; padding: 4px 6px 6px; }
+.ctrl .skins button.on { border-color: var(--primary); background: #eef0ff; color: var(--primary); font-weight: 600; }
+.ctrl .skins img { width: 64px; height: 64px; object-fit: contain; }
 @media (max-width: 820px) {
   .body { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
   nav { flex-direction: row; overflow-x: auto; align-self: stretch; padding-bottom: 0; }

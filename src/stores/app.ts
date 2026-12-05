@@ -1,6 +1,7 @@
 import { defineStore } from "pinia";
 import { listen } from "@tauri-apps/api/event";
 import { api } from "../shared/api";
+import { playSound } from "../shared/audio";
 import type { AppConfig, Dashboard, Todo } from "../shared/types";
 
 export const useAppStore = defineStore("app", {
@@ -47,6 +48,23 @@ export const useAppStore = defineStore("app", {
         if (e.payload === "todos") location.hash = "#/todos";
       });
       await listen("app://focus-main", () => this.refresh());
+      await listen("todo://due", () => {
+        const cfg = this.config;
+        if (!cfg) return;
+        const petPlays = cfg.pet.enabled === true && cfg.pet.sound_enabled !== false;
+        if (petPlays) return;
+        playSound("todo-ding", Number(cfg.warning.sound_volume ?? 60), cfg.warning.sound_enabled !== false);
+      });
+      await listen("shutdown://executing", () => {
+        const cfg = this.config;
+        if (!cfg || cfg.pet.enabled === true) return;
+        playSound("goodbye", Number(cfg.warning.sound_volume ?? 60), cfg.warning.sound_enabled !== false);
+      });
+      await listen("shutdown://error", () => {
+        const cfg = this.config;
+        if (!cfg) return;
+        playSound("error", Number(cfg.warning.sound_volume ?? 60), cfg.warning.sound_enabled !== false);
+      });
     },
     async refresh() {
       this.dashboard = await api.dashboard();

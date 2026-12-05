@@ -44,7 +44,7 @@ export const api = {
   saveOverlayBounds: (x: number, y: number, width: number, height: number) =>
     invoke<void>("overlay_save_bounds", { bounds: { x, y, width, height } }),
   showTodos: () => invoke<void>("show_todos"),
-  info: () => invoke<{ version: string; data_dir: string; wayland: boolean; dry_run_default_in_dev: boolean }>("get_app_info"),
+  info: () => invoke<{ version: string; data_dir: string; wayland: boolean; dry_run_default_in_dev: boolean; fullscreen_supported?: boolean }>("get_app_info"),
   warningState: () => invoke<Record<string, unknown>>("get_warning_state"),
   focusMain: () => invoke<void>("focus_main"),
   quit: () => invoke<void>("quit_app"),

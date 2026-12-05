@@ -4,6 +4,7 @@ mod config;
 mod db;
 mod domain;
 mod engine;
+mod fullscreen;
 mod holiday;
 mod power;
 mod scheduler;
@@ -144,6 +145,7 @@ async fn bootstrap(app: tauri::AppHandle) -> Result<(), String> {
     });
     tray::install(&app)?;
     winmgr::sync_pet(&app, &cfg);
+    winmgr::start_fullscreen_watch(app.clone());
     winmgr::register_shortcuts(&app, &cfg);
     if cfg.general.autostart {
         winmgr::set_autostart(&app, true);

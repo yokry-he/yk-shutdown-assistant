@@ -779,6 +779,7 @@ pub struct AppInfo {
     pub dry_run_default_in_dev: bool,
     pub os: &'static str,
     pub wayland: bool,
+    pub fullscreen_supported: bool,
     pub data_dir: String,
 }
 
@@ -798,6 +799,7 @@ pub fn get_app_info(app: AppHandle) -> Result<AppInfo, String> {
             "linux"
         },
         wayland: std::env::var("WAYLAND_DISPLAY").is_ok() || std::env::var("XDG_SESSION_TYPE").map(|v| v.eq_ignore_ascii_case("wayland")).unwrap_or(false),
+        fullscreen_supported: crate::fullscreen::supported(),
         data_dir: dir.display().to_string(),
     })
 }
