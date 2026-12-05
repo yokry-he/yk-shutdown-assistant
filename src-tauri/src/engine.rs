@@ -353,7 +353,11 @@ pub async fn snooze_current(app: &AppHandle, minutes: Option<i64>) -> Result<i32
     let mins = minutes.unwrap_or(cfg.shutdown.snooze_minutes).clamp(1, 120);
     let used = plan.snooze_used + 1;
     let at = chrono::Utc::now().timestamp_millis() + mins * 60_000;
-    db::set_snoozed_to(&state.db, plan.rule_id, at, used).await.map_err(|e| e.to_string())?;
+    if plan.kind == "countdown" {
+        db::set_countdown_snooze(&state.db, plan.rule_id, at, used, mins).await.map_err(|e| e.to_string())?;
+    } else {
+        db::set_snoozed_to(&state.db, plan.rule_id, at, used).await.map_err(|e| e.to_string())?;
+    }
     let left = cfg.shutdown.snooze_max_count as i32 - used;
     let _ = db::log_event(&state.db, Some(plan.rule_id), plan.fire_at_ms, "snoozed", &format!("延后 {mins} 分钟，剩余 {left} 次")).await;
     let _ = app.emit("shutdown://snoozed", serde_json::json!({ "minutes": mins, "left": left }));

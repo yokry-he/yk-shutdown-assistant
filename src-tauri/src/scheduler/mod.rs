@@ -106,6 +106,14 @@ fn offsets_of(rule: &SchedRule, params: &SchedParams) -> Vec<i64> {
 
 fn origin_of(rule: &SchedRule) -> String {
     match rule.kind {
+        // 倒计时的名字是开始时的时长。延后之后如果还写「1 分钟」，就会和剩余时间对不上。
+        RuleKind::Countdown if rule.snooze_used > 0 || rule.snoozed_to_local.is_some() => {
+            if rule.name.starts_with("已延后") {
+                format!("倒计时 · {}", rule.name)
+            } else {
+                "倒计时 · 已延后".into()
+            }
+        }
         RuleKind::Countdown => format!("倒计时 · {}", rule.name),
         RuleKind::Once => format!("一次性 · {}", rule.name),
         RuleKind::Daily => match rule.day_type {
@@ -396,6 +404,25 @@ mod tests {
         assert_eq!(next.origin, "休息日规则");
     }
 
+    fn countdown(name: &str, target: &str, snoozed_to: Option<&str>, snooze_used: i32) -> SchedRule {
+        SchedRule {
+            id: 9,
+            kind: RuleKind::Countdown,
+            name: name.into(),
+            day_type: None,
+            time_of_day: None,
+            target_local: Some(dt(target)),
+            action: "shutdown".into(),
+            enabled: true,
+            skip_date: None,
+            status: "pending".into(),
+            snoozed_to_local: snoozed_to.map(dt),
+            last_fired_on: None,
+            warn_offsets_sec: None,
+            snooze_used,
+        }
+    }
+
     #[test]
     fn countdown_beats_daily_in_the_same_minute() {
         let mut rules = pair();
@@ -417,6 +444,29 @@ mod tests {
         });
         let out = compute_next(dt("2026-12-04 22:00:00"), &rules, &plain_day, &params());
         assert_eq!(out.next.unwrap().kind, RuleKind::Countdown);
+    }
+
+    #[test]
+    fn snoozed_countdown_does_not_keep_the_original_minute_label() {
+        let rules = vec![countdown("1 分钟", "2026-12-04 23:01:00", Some("2026-12-04 23:10:00"), 1)];
+        let next = compute_next(dt("2026-12-04 23:00:13"), &rules, &plain_day, &params()).next.unwrap();
+        assert_eq!(next.fire_at, dt("2026-12-04 23:10:00"));
+        assert_eq!(next.origin, "倒计时 · 已延后");
+    }
+
+    #[test]
+    fn snoozed_countdown_label_uses_the_new_length() {
+        let rules = vec![countdown("已延后 10 分钟", "2026-12-04 23:01:00", Some("2026-12-04 23:10:00"), 1)];
+        let next = compute_next(dt("2026-12-04 23:00:13"), &rules, &plain_day, &params()).next.unwrap();
+        assert_eq!(next.origin, "倒计时 · 已延后 10 分钟");
+        assert_eq!(next.fire_at, dt("2026-12-04 23:10:00"));
+    }
+
+    #[test]
+    fn fresh_countdown_keeps_the_requested_length() {
+        let rules = vec![countdown("10 分钟", "2026-12-04 23:10:00", None, 0)];
+        let next = compute_next(dt("2026-12-04 23:00:13"), &rules, &plain_day, &params()).next.unwrap();
+        assert_eq!(next.origin, "倒计时 · 10 分钟");
     }
 
     #[test]

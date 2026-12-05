@@ -224,6 +224,24 @@ pub async fn set_snoozed_to(pool: &SqlitePool, id: i64, at_ms: i64, used: i32) -
     Ok(())
 }
 
+/// 倒计时被延后后，标题改成这一段的新时长。每日规则仍只改触发点，不改名字。
+pub async fn set_countdown_snooze(pool: &SqlitePool, id: i64, at_ms: i64, used: i32, minutes: i64) -> Result<(), sqlx::Error> {
+    let now = chrono::Utc::now().timestamp_millis();
+    let name = format!("已延后 {minutes} 分钟");
+    sqlx::query(
+        "UPDATE shutdown_rules SET snoozed_to = ?, snooze_used = ?, name = ?, duration_sec = ?, updated_at = ? WHERE id = ?",
+    )
+    .bind(at_ms)
+    .bind(used)
+    .bind(name)
+    .bind(minutes * 60)
+    .bind(now)
+    .bind(id)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
 pub async fn delete_rule(pool: &SqlitePool, id: i64) -> Result<(), sqlx::Error> {
     sqlx::query("DELETE FROM shutdown_rules WHERE id = ?")
         .bind(id)
