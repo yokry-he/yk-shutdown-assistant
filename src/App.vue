@@ -42,7 +42,7 @@ async function apiSet() {
 <template>
   <n-config-provider :theme-overrides="themeOverrides" :locale="zhCN" :date-locale="dateZhCN">
     <n-layout has-sider class="shell">
-      <n-layout-sider :width="196" bordered content-style="display:flex;flex-direction:column;height:100%;padding:16px 12px;background:#fff;">
+      <n-layout-sider :width="196" bordered content-style="display:flex;flex-direction:column;height:100%;overflow:auto;padding:16px 12px;background:#fff;box-sizing:border-box;">
         <div class="brand">
           <span class="mark"><Cat :size="18" /></span>
           <div>
@@ -58,7 +58,7 @@ async function apiSet() {
         <div class="grow" />
         <p class="foot">{{ store.notice || "关闭窗口会留在托盘" }}</p>
       </n-layout-sider>
-      <n-layout-content content-style="padding:22px 26px 28px;background:var(--bg);min-height:100%;">
+      <n-layout-content content-style="height:100%;overflow:auto;padding:22px 26px 28px;background:var(--bg);box-sizing:border-box;">
         <router-view />
       </n-layout-content>
     </n-layout>
@@ -73,7 +73,7 @@ async function apiSet() {
 </template>
 
 <style scoped>
-.shell { height: 100vh; }
+.shell { height: 100vh; overflow: hidden; }
 .brand { display: flex; gap: 10px; align-items: center; margin: 4px 8px 18px; }
 .brand strong { display: block; font-size: 16px; }
 .brand small { color: var(--primary); font-size: 12px; }
