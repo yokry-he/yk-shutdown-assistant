@@ -56,6 +56,8 @@ npm run tauri build
 
 GitHub Actions（`.github/workflows/ci.yml`）在 Ubuntu 22.04、Windows 和 macOS 上跑测试，并打对应安装包。推到 `main` 或打开 pull request 时触发。签名和公证没有配，产物是未签名测试包。
 
+安装包不打 RPM：包名必须是 ASCII，而界面名称是「关机助手」。Linux 打 deb 和 AppImage。Windows 的 MSI 用简体中文语言包（代码页 936），否则 WiX 会拒绝中文产品名。
+
 ## 各系统权限
 
 关机命令：
@@ -84,12 +86,23 @@ GitHub Actions（`.github/workflows/ci.yml`）在 Ubuntu 22.04、Windows 和 mac
 
 Wayland 下置顶、定位和点击穿透经常不可用。有 `DISPLAY`（包括 XWayland）时仍会尝试；纯 Wayland 会话里如果窗口建不起来，提醒改由托盘和弹窗承担。全局快捷键在 Wayland 上也可能注册失败，设置页会看到相关说明。这些行为需要在真机上再确认。
 
+## 桌宠图和音效
+
+四个角色（晚晚、小狐狸、小企鹅、困困云）各 16 个状态、115 帧，画风对齐 `docs/images/` 里的概念图。精灵条是脚本从 SVG 画出来的，每帧逻辑尺寸 192×192，PNG 按 2 倍（384×384）输出，Retina 上按 1:1 显示。
+
+```bash
+npm run gen:pets     # 重画 public/skins/<角色>/
+npm run gen:sounds   # 重合成 public/sounds/
+```
+
+音效是脚本合成的原创声音，CC0，说明在 `public/sounds/LICENSE.md`。每条都有 OGG（Opus）和 MP3。macOS 的 WKWebView 经常不播 OGG，页面会先探测，不行就改播 MP3。提醒音效跟 `warning.sound_enabled`、`warning.sound_id`（轻柔提示 / 最后一分钟）、`warning.sound_volume` 和 `warning.final_tick_sound` 走；点击、哈欠、落地、告别跟 `pet.sound_enabled` 和 `pet.sound_volume` 走。
+
+设置 → 桌宠里可以直接点选角色。全屏检测：macOS 看前台窗口是否盖住显示器，Windows 用 `SHQueryUserNotificationState` 再加前台窗口矩形，Linux 仍是 X11 的 `_NET_WM_STATE_FULLSCREEN`。纯 Wayland 检测不到时，设置里的「全屏时隐藏」会灰掉。
+
 ## 这次实现里还没做完的部分
 
-- 音效是占位，没有打包 OGG。
 - 自动更新（updater）没有接，避免在没有签名密钥时生成空的更新配置。
-- 桌宠动画是根据概念图做的占位精灵条（待机、走动、犯困、挥手、举牌、被拖起），不是 115 帧成稿。狐狸、企鹅、云朵只有概念图。
-- 全屏检测在 Linux 的 X11 上做了基础实现；Windows / macOS 的系统 API 还没接上。
 - Linux 的 `systemctl` 失败后会再试 `loginctl`。通过 zbus 直接调 logind 还没接。
+- 把文字拖到宠物上创建待办、自然语言添加待办，仍是设计文档里「之后」的范围。
 
 Windows 的关机命令和 macOS 的 System Events 脚本没有在这台 Linux 环境里真正执行过。请在对应系统上用演习模式看一遍提醒，再关掉演习模式试一次真实命令。

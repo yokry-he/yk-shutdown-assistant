@@ -141,6 +141,12 @@ fn place_corner(win: &tauri::WebviewWindow, position: &str) {
 }
 
 pub fn sync_pet(app: &AppHandle, config: &AppConfig) {
+    if config.pet.enabled && config.pet.hide_on_fullscreen && crate::fullscreen::is_active() {
+        if let Some(win) = app.get_webview_window("pet") {
+            let _ = win.hide();
+        }
+        return;
+    }
     let wayland = std::env::var("WAYLAND_DISPLAY").is_ok()
         && std::env::var("DISPLAY").is_err();
     if !config.pet.enabled || wayland && std::env::var("SA_PET_FORCE").ok().as_deref() != Some("1") {
@@ -180,6 +186,8 @@ pub fn sync_pet(app: &AppHandle, config: &AppConfig) {
             }
         }
     } else if let Some(win) = app.get_webview_window("pet") {
+        let size = 480.0 * config.pet.scale;
+        let _ = win.set_size(tauri::LogicalSize::new(size, size + 40.0));
         let _ = win.show();
         let _ = win.set_always_on_top(config.pet.always_on_top);
     }
@@ -350,34 +358,24 @@ impl PointerConn {
     }
 }
 
-pub fn poll_fullscreen(_app: &AppHandle) -> bool {
-    #[cfg(target_os = "linux")]
-    {
-        fullscreen_linux().unwrap_or(false)
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
-        false
-    }
-}
-
-#[cfg(target_os = "linux")]
-fn fullscreen_linux() -> Option<bool> {
-    use x11rb::protocol::xproto::{AtomEnum, ConnectionExt};
-    let (conn, screen) = x11rb::connect(None).ok()?;
-    let root = conn.setup().roots.get(screen)?.root;
-    let active = intern(&conn, b"_NET_ACTIVE_WINDOW")?;
-    let state = intern(&conn, b"_NET_WM_STATE")?;
-    let full = intern(&conn, b"_NET_WM_STATE_FULLSCREEN")?;
-    let reply = conn.get_property(false, root, active, AtomEnum::WINDOW, 0, 1).ok()?.reply().ok()?;
-    let win = reply.value32()?.next()?;
-    let reply = conn.get_property(false, win, state, AtomEnum::ATOM, 0, 32).ok()?.reply().ok()?;
-    let hit = reply.value32().map(|mut atoms| atoms.any(|a| a == full)).unwrap_or(false);
-    Some(hit)
-}
-
-#[cfg(target_os = "linux")]
-fn intern(conn: &x11rb::rust_connection::RustConnection, name: &[u8]) -> Option<u32> {
-    use x11rb::protocol::xproto::ConnectionExt;
-    conn.intern_atom(false, name).ok()?.reply().ok().map(|r| r.atom)
+pub fn start_fullscreen_watch(app: AppHandle) {
+    std::thread::spawn(move || loop {
+        let (enabled, hide) = app
+            .try_state::<crate::engine::AppState>()
+            .and_then(|state| state.config.read().ok().map(|cfg| (cfg.pet.enabled, cfg.pet.hide_on_fullscreen)))
+            .unwrap_or((false, false));
+        let active = enabled && hide && crate::fullscreen::supported() && crate::fullscreen::probe();
+        if active != crate::fullscreen::is_active() {
+            crate::fullscreen::set_active(active);
+            if let Some(win) = app.get_webview_window("pet") {
+                if active {
+                    let _ = win.hide();
+                } else if enabled {
+                    let _ = win.show();
+                }
+            }
+            let _ = app.emit("pet://fullscreen", serde_json::json!({ "active": active }));
+        }
+        std::thread::sleep(std::time::Duration::from_secs(2));
+    });
 }

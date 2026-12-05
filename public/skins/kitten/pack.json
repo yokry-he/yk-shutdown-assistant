@@ -1,18 +1,126 @@
 {
   "id": "kitten",
   "name": "晚晚",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "type": "sprite",
-  "frame": { "w": 192, "h": 192, "scale": 1 },
-  "anchor": { "x": 96, "y": 180 },
-  "hit": { "alpha_threshold": 16 },
-  "states": {
-    "idle": { "file": "idle.png", "frames": 6, "fps": 6, "loop": true },
-    "walk": { "file": "walk.png", "frames": 6, "fps": 8, "loop": true },
-    "sleepy": { "file": "sleepy.png", "frames": 6, "fps": 4, "loop": true },
-    "wave": { "file": "wave.png", "frames": 6, "fps": 8, "loop": false },
-    "sign": { "file": "sign.png", "frames": 4, "fps": 6, "loop": true },
-    "drag": { "file": "drag.png", "frames": 4, "fps": 8, "loop": true }
+  "frame": {
+    "w": 192,
+    "h": 192,
+    "scale": 2
   },
-  "lines": { "zh-CN": "lines.zh-CN.json" }
+  "anchor": {
+    "x": 96,
+    "y": 180
+  },
+  "hit": {
+    "alpha_threshold": 16
+  },
+  "states": {
+    "idle": {
+      "file": "idle.png",
+      "frames": 8,
+      "fps": 6,
+      "loop": true
+    },
+    "blink": {
+      "file": "blink.png",
+      "frames": 4,
+      "fps": 12,
+      "loop": false
+    },
+    "groom": {
+      "file": "groom.png",
+      "frames": 10,
+      "fps": 8,
+      "loop": false
+    },
+    "walk": {
+      "file": "walk.png",
+      "frames": 8,
+      "fps": 10,
+      "loop": true
+    },
+    "happy": {
+      "file": "happy.png",
+      "frames": 6,
+      "fps": 12,
+      "loop": false
+    },
+    "talk": {
+      "file": "talk.png",
+      "frames": 4,
+      "fps": 8,
+      "loop": true
+    },
+    "alert": {
+      "file": "alert.png",
+      "frames": 6,
+      "fps": 10,
+      "loop": true
+    },
+    "sign": {
+      "file": "sign.png",
+      "frames": 10,
+      "fps": 10,
+      "loop": [
+        6,
+        9
+      ]
+    },
+    "yawn": {
+      "file": "yawn.png",
+      "frames": 10,
+      "fps": 8,
+      "loop": false
+    },
+    "sleepy": {
+      "file": "sleepy.png",
+      "frames": 8,
+      "fps": 4,
+      "loop": true
+    },
+    "sleeping": {
+      "file": "sleeping.png",
+      "frames": 6,
+      "fps": 4,
+      "loop": true
+    },
+    "wave": {
+      "file": "wave.png",
+      "frames": 12,
+      "fps": 10,
+      "loop": false
+    },
+    "relief": {
+      "file": "relief.png",
+      "frames": 8,
+      "fps": 10,
+      "loop": false
+    },
+    "drag": {
+      "file": "drag.png",
+      "frames": 4,
+      "fps": 12,
+      "loop": true
+    },
+    "drop": {
+      "file": "drop.png",
+      "frames": 5,
+      "fps": 14,
+      "loop": false
+    },
+    "peek": {
+      "file": "peek.png",
+      "frames": 6,
+      "fps": 10,
+      "loop": false
+    }
+  },
+  "sounds": {
+    "hello": "sounds/hello"
+  },
+  "lines": {
+    "zh-CN": "lines.zh-CN.json",
+    "en-US": "lines.en-US.json"
+  }
 }

@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { api } from "../shared/api";
+import { playSound, warningCue } from "../shared/audio";
 import { actionLabel, formatRemain, remainTone } from "../shared/types";
 
 interface WarnTodo { id: number; title: string; due_at?: number | null }
@@ -16,13 +17,20 @@ interface WarnPayload {
   snoozeMinutes: number;
   allowCancel: boolean;
   dryRun: boolean;
+  offsetSec?: number;
 }
 
 const payload = ref<WarnPayload | null>(null);
 const now = ref(Date.now());
 const message = ref("");
+const soundOn = ref(true);
+const soundId = ref("chime");
+const soundVolume = ref(60);
+const tickOn = ref(true);
 let timer = 0;
 let unlisten: UnlistenFn[] = [];
+let playedKey = "";
+let lastTick = -1;
 
 const remain = computed(() => {
   if (!payload.value) return 0;
@@ -30,8 +38,30 @@ const remain = computed(() => {
 });
 const tone = computed(() => remainTone(remain.value));
 
+async function loadSoundConfig() {
+  const config = await api.config().catch(() => null);
+  if (!config) return;
+  soundOn.value = config.warning.sound_enabled !== false;
+  soundId.value = String(config.warning.sound_id ?? "chime");
+  soundVolume.value = Number(config.warning.sound_volume ?? 60);
+  tickOn.value = config.warning.final_tick_sound !== false;
+}
+function playWarning(next: WarnPayload) {
+  const key = `${next.targetAt}:${next.isLast}:${next.offsetSec ?? ""}`;
+  if (key === playedKey) return;
+  playedKey = key;
+  playSound(warningCue(soundId.value, next.isLast), soundVolume.value, soundOn.value);
+}
+
+watch(remain, (sec) => {
+  if (!payload.value || sec <= 0 || sec > 10 || sec === lastTick) return;
+  lastTick = sec;
+  if (tickOn.value) playSound("tick", soundVolume.value, soundOn.value);
+});
+
 onMounted(async () => {
   timer = window.setInterval(() => (now.value = Date.now()), 200);
+  await loadSoundConfig();
   const state = await api.warningState();
   const plan = state.plan as { fire_at_ms: number; origin: string; action: string; snooze_left: number } | null;
   if (plan) {
@@ -47,11 +77,14 @@ onMounted(async () => {
       allowCancel: state.allowCancel !== false,
       dryRun: state.dryRun === true,
     };
+    playWarning(payload.value);
   }
   unlisten = [
     await listen<WarnPayload>("shutdown://warning", (e) => {
       payload.value = e.payload;
+      playWarning(e.payload);
     }),
+    await listen("config://changed", () => loadSoundConfig()),
     await listen("shutdown://snoozed", () => window.close()),
     await listen("shutdown://cancelled", () => window.close()),
   ];
